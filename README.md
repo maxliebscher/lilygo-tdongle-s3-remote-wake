@@ -1,0 +1,153 @@
+# LilyGO T-Dongle-S3 Remote Wake
+
+Remote wake firmware for the LilyGO T-Dongle-S3. It lets the dongle join your
+WiFi, poll a tiny PHP relay on your own domain, and send a Wake-on-LAN packet
+inside your home network when you press a web button from any normal browser.
+
+The reference hardware is the LilyGO T-Dongle-S3 with its 160x80 color TFT.
+Other ESP32 boards need different pins, display settings and possibly button
+logic.
+
+## What it does
+
+- Wake a configured PC by Wake-on-LAN / Wake-on-Wireless-LAN.
+- Use a public PHP relay without port-forwarding the ESP32 into the internet.
+- Show a local web UI on the dongle for setup, wake and status.
+- Poll the relay gently: 60 seconds normally, faster only right after wake.
+- Offer two firmware builds:
+  - `remote_start_basic`: remote wake and PC status.
+  - `remote_start_stats`: remote wake plus CPU/GPU/RAM display skins.
+- Hide the public dashboard behind a long bookmark token and show a fake 404 to unknown visitors.
+- Send crawler deterrents: `robots.txt`, `X-Robots-Tag` and noindex HTML meta tags.
+
+## Hardware
+
+- LilyGO T-Dongle-S3.
+- USB-C cable for flashing and power.
+- A PC that supports Wake-on-LAN or Wake-on-Wireless-LAN from the sleep state you want to use.
+- Optional: a Windows machine for the helper scripts and stats agent.
+
+Cold boot from a fully powered-off PC only works when the PC firmware, OS and
+network adapter support it. The dongle cannot replace a physical power-button
+circuit without hardware modification.
+
+## Quick start
+
+Install PlatformIO, then build one of the release presets:
+
+```powershell
+pio run -e remote_start_basic
+pio run -e remote_start_stats
+```
+
+To flash, put the dongle into bootloader mode if normal upload fails:
+
+1. Unplug the dongle.
+2. Hold BOOT.
+3. Plug it back in.
+4. Release BOOT.
+5. Run:
+
+```powershell
+pio run -e remote_start_basic -t upload
+```
+
+On first boot the dongle opens a setup WiFi named `WakeStick-Setup-XXXX`.
+Connect to it and open:
+
+```text
+http://192.168.4.1/
+```
+
+Enter WiFi, target MAC, target host/IP, web token and optional relay values.
+
+## Public relay setup
+
+Upload `server/wakeup` to your PHP webspace, for example:
+
+```text
+https://example.com/wakeup/
+```
+
+Copy the sample config and create long random tokens:
+
+```powershell
+copy server\wakeup\config.sample.php server\wakeup\config.php
+```
+
+Edit `config.php` on the server:
+
+```php
+const WAKESTICK_ADMIN_TOKEN = 'CHANGE_ME_LONG_RANDOM_BROWSER_TOKEN';
+const WAKESTICK_DEVICE_TOKEN = 'CHANGE_ME_LONG_RANDOM_DEVICE_TOKEN';
+```
+
+Then configure the dongle with:
+
+```text
+Public Wake URL: https://example.com/wakeup/?mode=poll
+Device token:    CHANGE_ME_LONG_RANDOM_DEVICE_TOKEN
+```
+
+Open the browser bookmark:
+
+```text
+https://example.com/wakeup/?token=CHANGE_ME_LONG_RANDOM_BROWSER_TOKEN
+```
+
+The first tokenized visit sets a cookie and redirects to the clean dashboard
+URL. Treat that bookmark like a password.
+
+## Optional stats display
+
+Build `remote_start_stats` and run the Windows stats agent:
+
+```powershell
+.\scripts\wakestick-stats-agent.ps1 -Token "CHANGE_ME_LONG_RANDOM_STATS_TOKEN"
+```
+
+Configure the dongle with:
+
+```text
+Stats URL:   http://YOUR-PC-LAN-IP:8765/stats
+Stats token: CHANGE_ME_LONG_RANDOM_STATS_TOKEN
+```
+
+CPU and RAM are usually reliable. GPU is best effort because Windows exposes
+different counters depending on driver and hardware.
+
+## Display
+
+The firmware is tuned for the LilyGO T-Dongle-S3 ST7735 160x80 TFT. Backlight
+defaults to 30 percent. A short BOOT press cycles screens; a long press toggles
+the display.
+
+![Deep Violet Readable Bars](docs/display-mockups/10-deep-violet-readable-bars.svg)
+![Soft Big Values](docs/display-mockups/11-soft-big-values.svg)
+![Redline Instrument](docs/display-mockups/51-redline-instrument.svg)
+
+More renderings are in `docs/display-mockups`.
+
+## Files you must keep private
+
+Never commit:
+
+- `include/local_secrets.h`
+- `wakestick-secret.txt`
+- `wakestick-public-bookmark.txt`
+- `server/wakeup/config.php`
+- generated queue/status JSON files on the webspace
+
+Use `include/local_secrets.example.h` and `server/wakeup/config.sample.php` as
+templates only.
+
+## Useful checks before publishing changes
+
+```powershell
+pio run -e remote_start_basic
+pio run -e remote_start_stats
+pio run -e diagnostic
+php -l server\wakeup\index.php
+php -l server\wakeup\config.sample.php
+rg -n "CHANGE_ME|local_secrets.h|YOUR_REAL_DOMAIN|token" .
+```
