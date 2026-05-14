@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 160 80" shape-rendering="crispEdges">
+  <rect width="160" height="80" fill="#05030a"/>
+  <text x="4" y="12" fill="#b9a7ff" font-family="Consolas,monospace" font-size="9" font-weight="700">Network</text>
+  <text x="126" y="12" fill="#5df0d6" font-family="Consolas,monospace" font-size="9">wifi</text>
+  <rect x="4" y="16" width="152" height="2" fill="#2d2145"/>
+  <text x="6" y="30" fill="#8a7da7" font-family="Consolas,monospace" font-size="8">SSID</text>
+  <text x="44" y="30" fill="#f2efff" font-family="Consolas,monospace" font-size="8">HomeWiFi</text>
+  <text x="6" y="44" fill="#8a7da7" font-family="Consolas,monospace" font-size="8">IP</text>
+  <text x="44" y="44" fill="#f2efff" font-family="Consolas,monospace" font-size="8">192.168.2.64</text>
+  <text x="6" y="58" fill="#8a7da7" font-family="Consolas,monospace" font-size="8">RSSI</text>
+  <rect x="44" y="50" width="72" height="9" fill="#171022"/>
+  <rect x="46" y="52" width="48" height="5" fill="#7b5bd6"/>
+  <text x="124" y="58" fill="#d9d2ef" font-family="Consolas,monospace" font-size="8">-55</text>
+  <text x="6" y="72" fill="#8a7da7" font-family="Consolas,monospace" font-size="8">Relay</text>
+  <text x="44" y="72" fill="#63f0bc" font-family="Consolas,monospace" font-size="8">poll 60s</text>
+</svg>
