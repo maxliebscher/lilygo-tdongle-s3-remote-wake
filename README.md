@@ -23,7 +23,7 @@ logic.
 ## Hardware
 
 - LilyGO T-Dongle-S3.
-- USB-C cable for flashing and power.
+- A free USB-A port. The dongle plugs in directly; a USB-A extension cable is optional.
 - A PC that supports Wake-on-LAN or Wake-on-Wireless-LAN from the sleep state you want to use.
 - Optional: a Windows machine for the helper scripts and stats agent.
 
@@ -60,6 +60,8 @@ http://192.168.4.1/
 ```
 
 Enter WiFi, target MAC, target host/IP, web token and optional relay values.
+
+The current firmware uses WiFi/LAN for relay polling and optional stats. USB is used for power, flashing and optional HID wake, not for fetching stats.
 
 ## Public relay setup
 
