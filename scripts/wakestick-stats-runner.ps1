@@ -1,7 +1,7 @@
 param(
     [int]$Port = 8765,
     [string]$ProjectRoot = "",
-    [string]$DongleUrl = "http://wakestick.local",
+    [string]$DongleUrl = "",
     [switch]$CliOnly,
     [switch]$Once,
     [switch]$NoStart,
@@ -218,21 +218,23 @@ function Test-DongleStatus {
 }
 
 function Find-DongleBaseUrl {
-    $direct = Test-DongleStatus $DongleUrl
-    if ($direct.Ok) {
-        return $DongleUrl.TrimEnd('/')
+    if ([string]::IsNullOrWhiteSpace($DongleUrl)) {
+        return ""
     }
 
-    foreach ($hostAddress in Get-SubnetScanHosts) {
-        if (-not (Test-TcpPort -HostName $hostAddress -PortNumber 80 -TimeoutMs 80)) {
-            continue
+    $trimmed = $DongleUrl.TrimEnd('/')
+    try {
+        $uri = [System.Uri]$trimmed
+        if ($uri.Host.EndsWith(".local", [System.StringComparison]::OrdinalIgnoreCase)) {
+            return ""
         }
+    } catch {
+        return ""
+    }
 
-        $candidate = "http://$hostAddress"
-        $probe = Test-DongleStatus $candidate
-        if ($probe.Ok) {
-            return $candidate
-        }
+    $direct = Test-DongleStatus $trimmed
+    if ($direct.Ok) {
+        return $trimmed
     }
 
     return ""

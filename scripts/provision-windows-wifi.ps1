@@ -1,5 +1,8 @@
 param(
-    [string]$SetupSsid = "WakeStick-Setup-70A4",
+    [Parameter(Mandatory = $true)]
+    [string]$SetupSsid,
+    [Parameter(Mandatory = $true)]
+    [string]$SetupPassword,
     [string]$SetupUrl = "http://192.168.4.1/config",
     [int]$MaxProfiles = 16,
     [string]$TargetMac = "",
@@ -8,6 +11,13 @@ param(
     [string]$ResultPath = (Join-Path (Split-Path -Parent $PSScriptRoot) "wakestick-provision-result.txt"),
     [string]$SecretPath = (Join-Path (Split-Path -Parent $PSScriptRoot) "wakestick-secret.txt")
 )
+
+if ([string]::IsNullOrWhiteSpace($SetupSsid)) {
+    throw "SetupSsid must be provided explicitly."
+}
+if ([string]::IsNullOrWhiteSpace($SetupPassword) -or $SetupPassword.Length -lt 8) {
+    throw "SetupPassword must be at least 8 characters (WPA2 passphrase)."
+}
 
 $ErrorActionPreference = "Stop"
 
@@ -165,16 +175,22 @@ function Get-CurrentWirelessTargetInfo {
     return $null
 }
 
-function Ensure-OpenWifiProfile {
-    param([string]$Ssid)
+function Ensure-SetupWifiProfile {
+    param(
+        [string]$Ssid,
+        [string]$Password
+    )
+
+    $escapedSsid = [System.Security.SecurityElement]::Escape($Ssid)
+    $escapedPassword = [System.Security.SecurityElement]::Escape($Password)
 
     $profileXml = @"
 <?xml version="1.0"?>
 <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
-  <name>$Ssid</name>
+  <name>$escapedSsid</name>
   <SSIDConfig>
     <SSID>
-      <name>$Ssid</name>
+      <name>$escapedSsid</name>
     </SSID>
   </SSIDConfig>
   <connectionType>ESS</connectionType>
@@ -182,16 +198,21 @@ function Ensure-OpenWifiProfile {
   <MSM>
     <security>
       <authEncryption>
-        <authentication>open</authentication>
-        <encryption>none</encryption>
+        <authentication>WPA2PSK</authentication>
+        <encryption>AES</encryption>
         <useOneX>false</useOneX>
       </authEncryption>
+      <sharedKey>
+        <keyType>passPhrase</keyType>
+        <protected>false</protected>
+        <keyMaterial>$escapedPassword</keyMaterial>
+      </sharedKey>
     </security>
   </MSM>
 </WLANProfile>
 "@
 
-    $path = Join-Path $env:TEMP "wakestick-open-wifi-profile.xml"
+    $path = Join-Path $env:TEMP ("wakestick-setup-wifi-profile-" + [guid]::NewGuid().ToString("N") + ".xml")
     Set-Content -LiteralPath $path -Value $profileXml -Encoding UTF8
     try {
         Invoke-Netsh wlan add profile filename="$path" | Out-Null
@@ -316,7 +337,7 @@ for ($i = 0; $i -lt $savedProfiles.Count -and $i -lt $MaxProfiles; $i++) {
 }
 
 Write-Host "Connecting to setup WiFi '$SetupSsid'..."
-Ensure-OpenWifiProfile -Ssid $SetupSsid
+Ensure-SetupWifiProfile -Ssid $SetupSsid -Password $SetupPassword
 Invoke-Netsh wlan connect name="$SetupSsid" ssid="$SetupSsid" | Out-Null
 
 if (-not (Wait-ForHttp -Url "http://192.168.4.1/" -Seconds 40)) {
