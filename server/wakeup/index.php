@@ -19,6 +19,7 @@ define('ADMIN_TOKEN', getenv('WAKESTICK_ADMIN_TOKEN') ?: (defined('WAKESTICK_ADM
 define('DEVICE_TOKEN', getenv('WAKESTICK_DEVICE_TOKEN') ?: (defined('WAKESTICK_DEVICE_TOKEN') ? WAKESTICK_DEVICE_TOKEN : ''));
 
 const QUEUE_FILE = __DIR__ . '/wake-queue.json';
+const QUEUE_LOCK_FILE = __DIR__ . '/wake-queue.lock';
 const STATUS_FILE = __DIR__ . '/wake-status.json';
 const COOKIE_NAME = 'route_auth';
 const COOKIE_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -170,7 +171,24 @@ function device_ok(): bool {
     return hash_equals(DEVICE_TOKEN, bearer_token()) || hash_equals(DEVICE_TOKEN, device_header_token());
 }
 
-function read_command(): ?array {
+function with_queue_lock(callable $callback): mixed {
+    $lock = fopen(QUEUE_LOCK_FILE, 'c');
+    if ($lock === false) {
+        return null;
+    }
+
+    try {
+        if (!flock($lock, LOCK_EX)) {
+            return null;
+        }
+        return $callback();
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+}
+
+function read_command_unlocked(): ?array {
     if (!is_file(QUEUE_FILE)) {
         return null;
     }
@@ -184,22 +202,33 @@ function read_command(): ?array {
     return is_array($data) ? $data : null;
 }
 
-function write_command(): array {
-    $command = [
-        'id' => bin2hex(random_bytes(12)),
-        'created' => gmdate('c'),
-    ];
+function read_command(): ?array {
+    return with_queue_lock(static fn (): ?array => read_command_unlocked());
+}
 
-    file_put_contents(QUEUE_FILE, json_encode($command, JSON_PRETTY_PRINT), LOCK_EX);
-    return $command;
+function write_command(): ?array {
+    return with_queue_lock(static function (): ?array {
+        $command = [
+            'id' => bin2hex(random_bytes(12)),
+            'created' => gmdate('c'),
+        ];
+
+        $json = json_encode($command, JSON_PRETTY_PRINT);
+        if ($json === false || file_put_contents(QUEUE_FILE, $json) === false) {
+            return null;
+        }
+        return $command;
+    });
 }
 
 function consume_command(): ?array {
-    $command = read_command();
-    if ($command !== null) {
-        @unlink(QUEUE_FILE);
-    }
-    return $command;
+    return with_queue_lock(static function (): ?array {
+        $command = read_command_unlocked();
+        if ($command !== null) {
+            @unlink(QUEUE_FILE);
+        }
+        return $command;
+    });
 }
 
 function read_status(): array {
@@ -234,7 +263,10 @@ function write_status(): void {
         'usb' => clipped_param('usb', 80),
     ];
 
-    file_put_contents(STATUS_FILE, json_encode($status, JSON_PRETTY_PRINT), LOCK_EX);
+    $json = json_encode($status, JSON_PRETTY_PRINT);
+    if ($json !== false) {
+        @file_put_contents(STATUS_FILE, $json, LOCK_EX);
+    }
 }
 
 function render_cover(): never {
@@ -379,7 +411,7 @@ if (isset($_GET['logout'])) {
     redirect_home();
 }
 
-if (isset($_GET['token']) && hash_equals(ADMIN_TOKEN, (string) $_GET['token'])) {
+if (isset($_GET['token']) && token_configured(ADMIN_TOKEN) && hash_equals(ADMIN_TOKEN, (string) $_GET['token'])) {
     set_admin_cookie();
     redirect_home();
 }
@@ -388,7 +420,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
 
     if ($action === 'wake' && admin_ok()) {
-        write_command();
+        if (write_command() === null) {
+            http_response_code(500);
+            echo 'Failed to queue wake command';
+            exit;
+        }
         redirect_home();
     }
 
